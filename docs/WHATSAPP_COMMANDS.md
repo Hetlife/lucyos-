@@ -3,6 +3,9 @@
 Send these to the bridge from your phone. Ordinary language works too; the
 shortcuts are the reliable form.
 
+`approve`, `deny`, `resume` and `safe mode off` work only as the exact command, so
+a sentence that merely mentions them changes nothing.
+
 | Command | Answers |
 |---|---|
 | `status` | Health, task counts, real money, waiting approvals, next action |

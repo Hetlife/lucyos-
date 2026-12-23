@@ -328,6 +328,27 @@ def requeue_available_executor_waits(available_classes: set[str]) -> list[str]:
     return requeued
 
 
+def requeue_lifted_holds(*, safe_mode: bool, over_budget: bool) -> list[str]:
+    """Requeue tasks the loop itself parked, once the reason is gone.
+
+    Matches only the markers the loop writes, and never a task with an approval.
+    """
+    lifted = []
+    if not safe_mode:
+        lifted.append("(blockers IS NULL OR blockers='') AND last_error='held by safe mode'")
+    if not over_budget:
+        lifted.append("model_class IN ('B','C') AND blockers LIKE 'budget ceiling (%)'")
+    requeued = []
+    for where in lifted:
+        for row in db.connect().execute(
+                f"SELECT task_id FROM tasks WHERE status='WAITING' AND approval_id IS NULL AND {where}"
+                ).fetchall():
+            update(row["task_id"], status="READY", blockers="", last_error="")
+            db.log_event("aion", "task.hold_lifted", row["task_id"])
+            requeued.append(row["task_id"])
+    return requeued
+
+
 def complete(task_id: str, evidence: str, next_action: str = "") -> None:
     """Evidence-bearing completion; legacy queued work is atomically reconciled."""
     _complete(task_id, evidence, next_action)

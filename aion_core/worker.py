@@ -69,6 +69,10 @@ WORK_LOCK_NAME = "worker.lock"
 CONTEXT_COMPILER_FLAG = "context_compiler_enabled"
 
 
+OWNER_STEP = ("OWNER_ACTION: approved; do this step yourself, then record it with "
+              "`aion task-done <ID> --evidence ...`")
+
+
 class Refused(Exception):
     """The loop declined to run something.  Not a failure — a boundary."""
 
@@ -315,7 +319,9 @@ def _work_locked(max_tasks: int, session_id: str | None, summary: dict) -> dict:
     available_classes = ({"A"} if ollama_available() or cloud_available else set())
     if cloud_available:
         available_classes.add("B")
-    requeued = tasks.requeue_available_executor_waits(available_classes)
+    budget = metrics.budget_status()
+    requeued = tasks.requeue_available_executor_waits(available_classes) + tasks.requeue_lifted_holds(
+        safe_mode=router.is_safe_mode(), over_budget=budget["day_over"] or budget["month_over"])
     if requeued:
         summary["requeued"] = requeued
 
@@ -355,7 +361,12 @@ def _work_locked(max_tasks: int, session_id: str | None, summary: dict) -> dict:
             if cls == "D":
                 summary["skipped"].append(
                     {"task_id": task["task_id"], "why": "owner authority required"})
-                _raise_approval(task)
+                if task["approval_id"]:
+                    # ready() only returns it once approved. This loop never does
+                    # class D work, so park it instead of picking it again.
+                    tasks.update(task["task_id"], status="WAITING", blockers=OWNER_STEP)
+                else:
+                    _raise_approval(task)
                 continue
             if router.is_safe_mode() and cls not in ("DET",):
                 summary["skipped"].append(
@@ -396,8 +407,6 @@ def _next_resume_point() -> str:
 
 
 def _raise_approval(task) -> str:
-    if task["approval_id"]:
-        return task["approval_id"]
     return approvals.create(
         task["title"], why="the step crosses an owner authority boundary",
         cost="see the task description", reversibility="unknown",
@@ -501,10 +510,21 @@ def _execute(task, cls: str, *, dry_run: bool, session_id: str | None) -> dict:
         produced = _do_work(task, cls, prepared_context=prepared_context)
     except Refused as exc:
         # Not a failure: a boundary. Ask instead of forcing.
+        action = f"Run: {task['exec_command'] or task['title']}"
+        asked = approvals.get(task["approval_id"]) if task["approval_id"] else None
+        if asked and asked["action"] == security.redact(action):
+            # Already approved, but an approval never widens the allowlist, so
+            # asking again would loop forever. Name the step that is left.
+            tasks.update(task_id, status="BLOCKED", owner_agent=None, claimed_at=None,
+                         blockers="COMMAND_NOT_ALLOWED: approved, but not on the allowlist",
+                         last_error=str(exc)[:400],
+                         next_action="on the PC: `aion allow-command <name>`, then "
+                                     f"`aion task-update {task_id} --status READY`")
+            return {"task_id": task_id, "status": "BLOCKED", "detail": str(exc)}
         approval_id = approvals.create(
-            f"Run: {task['exec_command'] or task['title']}",
-            why=str(exc), cost="none directly", reversibility="depends on the command",
-            prepared="the command is prepared and will run unchanged once allowed",
+            action, why=str(exc), cost="none directly", reversibility="depends on the command",
+            prepared="the command is prepared; it runs only if its program is also allowed "
+                     "on the PC with `aion allow-command`",
             resumes="execute the command", task_id=task_id)
         if session_id:
             sessions.log(session_id, "approval", f"{task_id} needs {approval_id}: {exc}")
