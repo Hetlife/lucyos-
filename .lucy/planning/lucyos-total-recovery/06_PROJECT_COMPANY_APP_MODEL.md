@@ -1,5 +1,7 @@
 # 06 — Project / company / app model
 
+**Built 2026-12-23 (TR-5-02).** Where this page and `work_orders/TR-5-02.md` differ, the work order is right: the command is `aion company`, no company is created by the migration, `project_integrations` waits for TR-5-04, and `knowledge_roots`, `repos` and `schedules` are recorded but not enforced. How to use it: `PROJECTS/README.md`.
+
 ## Decision
 - **Company = workspace.** A workspace is a namespace with shared policy, secrets scope, knowledge roots and a set of projects. No separate "tenant" or "org" concept. Personal work lives in workspace `het`.
 - **Project = first-class entity** (today it is a string). It owns objective, repos, knowledge roots, agents/skills, integrations, model/compute policy, budgets, approval rules, schedules, health, evidence, lifecycle.

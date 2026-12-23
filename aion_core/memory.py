@@ -17,11 +17,13 @@ def remember(kind: str, title: str, body: str, *, project: str = "default",
         raise ValueError(f"unknown confidence {confidence!r}")
     body = security.redact(body)
     title = security.redact(title)
-    # Avoid duplicate memories (sync rule): same kind+title+body is a no-op.
-    key = util.sha256_text(f"{kind}|{title}|{body}")
+    # Avoid duplicate memories (sync rule): same kind+title+body is a no-op, but
+    # only inside one project.  Two companies may well record the same sentence.
+    scope = "" if project == "default" else f"{project.lower()}|"
+    key = util.sha256_text(f"{scope}{kind}|{title}|{body}")
     existing = db.connect().execute(
-        "SELECT memory_id FROM memory WHERE memory_id LIKE 'MEM-%' AND title=? AND body=? AND kind=?",
-        (title, body, kind)).fetchone()
+        "SELECT memory_id FROM memory WHERE memory_id LIKE 'MEM-%' AND title=? AND body=? AND kind=? "
+        "AND project=? COLLATE NOCASE", (title, body, kind, project)).fetchone()
     if existing:
         return existing["memory_id"]
     memory_id = f"MEM-{key[:10].upper()}"
@@ -34,13 +36,21 @@ def remember(kind: str, title: str, body: str, *, project: str = "default",
     return memory_id
 
 
-def search(query: str, limit: int = 10, kind: str | None = None) -> list:
+def search(query: str, limit: int = 10, kind: str | None = None, *,
+           project: str | None = "default") -> list:
+    """Search one project's memory.  `project=None` crosses every company, so it
+    is for the owner's explicit `--all` only and leaves an event."""
+    if project is None:
+        db.log_event("owner", "memory.search_all", "", query[:200])
     conn = db.connect()
     if db.HAS_FTS and query.strip():
         safe = " ".join(f'"{tok}"' for tok in query.split() if tok.strip())
         sql = ("SELECT m.* FROM memory_fts f JOIN memory m ON m.rowid = f.rowid "
                "WHERE memory_fts MATCH ?")
         params: list = [safe]
+        if project is not None:
+            sql += " AND m.project=? COLLATE NOCASE"
+            params.append(project)
         if kind:
             sql += " AND m.kind=?"
             params.append(kind)
@@ -53,6 +63,9 @@ def search(query: str, limit: int = 10, kind: str | None = None) -> list:
     like = f"%{query}%"
     sql = "SELECT * FROM memory WHERE (title LIKE ? OR body LIKE ? OR tags LIKE ?)"
     params = [like, like, like]
+    if project is not None:
+        sql += " AND project=? COLLATE NOCASE"
+        params.append(project)
     if kind:
         sql += " AND kind=?"
         params.append(kind)
@@ -70,7 +83,8 @@ def recent(limit: int = 10, kind: str | None = None) -> list:
 
 
 def decide(subject: str, decision: str, rationale: str = "", evidence: str = "",
-           confidence: str = "INFERENCE", made_by: str = "aion") -> str:
+           confidence: str = "INFERENCE", made_by: str = "aion", *,
+           project: str = "default") -> str:
     decision_id = util.new_id("DEC")
     conn = db.connect()
     conn.execute(
@@ -80,7 +94,7 @@ def decide(subject: str, decision: str, rationale: str = "", evidence: str = "",
          security.redact(rationale), security.redact(evidence), confidence, made_by))
     conn.commit()
     remember("decision", subject, f"{decision}\n\nRationale: {rationale}",
-             confidence=confidence, source=decision_id)
+             project=project, confidence=confidence, source=decision_id)
     return decision_id
 
 

@@ -103,7 +103,7 @@ def ingest(text: str, *, source_path: Path | None = None, actor: str = "sync") -
               "facts": 0, "conflicts": [], "redacted": bool(findings)}
     try:
         project = headers.get("PROJECT", "default")
-        result["conflicts"] = _detect_conflicts(sections)
+        result["conflicts"] = _detect_conflicts(sections, project)
         result["facts"] = _ingest_memory(sections, project, packet_id)
         result["tasks"] = _ingest_tasks(sections, project, packet_id)
         result["approvals"] = _ingest_approvals(sections, project)
@@ -197,14 +197,14 @@ def _ingest_resume(sections: dict, packet_id: str) -> None:
         db.set_meta("packet_next_actions", next_actions[:2000])
 
 
-def _detect_conflicts(sections: dict) -> list[str]:
+def _detect_conflicts(sections: dict, project: str) -> list[str]:
     """Flag, never silently overwrite, facts that contradict local memory."""
     conflicts = []
     for line in _lines(sections.get("VERIFIED FACTS", "")):
         subject = line.split(":")[0].strip()
         if len(subject) < 4 or subject == line.strip():
             continue
-        for row in memory.search(subject, limit=3, kind="fact"):
+        for row in memory.search(subject, limit=3, kind="fact", project=project):
             if row["body"].strip() != line.strip() and row["body"].lower().startswith(subject.lower()):
                 conflicts.append(f"packet says '{line}' but {row['memory_id']} says '{row['body']}'")
     return conflicts

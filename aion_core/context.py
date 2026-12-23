@@ -14,7 +14,7 @@ import re
 import shlex
 import subprocess
 
-from . import agents, db, errors, memory, resume, security, sessions, tasks, util
+from . import agents, db, errors, memory, projects, resume, security, sessions, tasks, util
 
 
 def build(task_id: str, *, module: str | None = None,
@@ -27,8 +27,11 @@ def build(task_id: str, *, module: str | None = None,
     row = tasks.get(task_id)
     if row is None:
         return _output(security.redact(f"no such task {task_id}"), json_output)
-    r = resume.load()
-    related = memory.search(row["title"], limit=5)
+    # The resume point is one free-text note about everything LucyOS is doing.
+    # It may name another company, so company work never receives it.
+    r = (resume.load() if projects.is_personal(row["project"])
+         else {"current_state": "not shared with company work", "bottleneck": "not shared"})
+    related = memory.search(row["title"], limit=5, project=row["project"])
     recent_errs = db.connect().execute(
         "SELECT error_id, kind, message FROM errors WHERE task_id=? OR component=? "
         "ORDER BY created_at DESC LIMIT 3", (task_id, row["project"])).fetchall()

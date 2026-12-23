@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 
 from . import (agents, approvals, config, context, db, errors, governor, metrics,
-               router, security, sessions, tasks, util)
+               projects, router, security, sessions, tasks, util)
 from .recall import context_compiler
 
 # argv[0] names a plan may execute without asking.  Everything here is
@@ -127,6 +127,21 @@ def _has_path_traversal(token: str) -> bool:
     return ".." in token.split("/")
 
 
+# `aion` commands that decide what work is allowed.  A queued step must not be
+# able to approve itself, widen its own limits or look into another company.
+OWNER_COMMANDS = {"company", "project", "approve", "deny", "whatsapp",
+                  "allow-command", "set-cloud-cmd"}
+_AION_ENTRY_POINTS = {"aion", "lucyosctl", "aion_core.cli", "cli.py"}
+
+
+def _check_owner_commands(argv: list[str]) -> None:
+    for i, token in enumerate(argv):
+        if Path(token).name in _AION_ENTRY_POINTS:
+            owner = OWNER_COMMANDS.intersection(argv[i + 1:])
+            if owner:
+                raise Refused(f"`aion {sorted(owner)[0]}` is for the owner, not for a queued step")
+
+
 def _check_binary_constraints(name: str, args: list[str]) -> None:
     """Per-binary limits beyond simple argv[0] membership."""
     if name == "git":
@@ -179,6 +194,7 @@ def check_command(cmd: str) -> list[str]:
     if name not in _argv_allow_names():
         raise Refused(f"command is not on the allowlist: {name!r}. "
                       "Approve it once with `aion allow-command '<name>'`.")
+    _check_owner_commands(argv)
     _check_binary_constraints(name, argv[1:])
     return argv
 
@@ -322,6 +338,8 @@ def _work_locked(max_tasks: int, session_id: str | None, summary: dict) -> dict:
     budget = metrics.budget_status()
     requeued = tasks.requeue_available_executor_waits(available_classes) + tasks.requeue_lifted_holds(
         safe_mode=router.is_safe_mode(), over_budget=budget["day_over"] or budget["month_over"])
+    has_ollama = ollama_available()
+    requeued += _requeue_company_holds(has_ollama)
     if requeued:
         summary["requeued"] = requeued
 
@@ -357,6 +375,18 @@ def _work_locked(max_tasks: int, session_id: str | None, summary: dict) -> dict:
                 summary["skipped"].append(
                     {"task_id": task["task_id"], "why": "class C — reserved for a strong session"})
                 tasks.update(task["task_id"], status="NEEDS_REVIEW")
+                continue
+            held = projects.hold_reason(task, _executors(task, cls, has_ollama))
+            if held:
+                summary["skipped"].append({"task_id": task["task_id"], "why": held})
+                tasks.update(task["task_id"], status="WAITING", blockers=held)
+                db.log_event("aion", "task.company_hold", task["task_id"], held)
+                continue
+            if cls != "D" and projects.needs_owner(task):
+                summary["skipped"].append(
+                    {"task_id": task["task_id"],
+                     "why": f"{task['kind']} work in {task['project']} needs owner approval"})
+                _raise_approval(task)
                 continue
             if cls == "D":
                 summary["skipped"].append(
@@ -400,6 +430,29 @@ def _work_locked(max_tasks: int, session_id: str | None, summary: dict) -> dict:
     return summary
 
 
+def _executors(task, cls: str, has_ollama: bool) -> list[str]:
+    """Executors that could do this task here, in the order _do_work tries them."""
+    if cls == "D":
+        return []
+    if task["exec_command"] or cls == "DET":
+        return ["DET"]
+    if cls == "A" and has_ollama:
+        return ["ollama"]
+    return (["auxiliary"] if cls == "B" and auxiliary_eligible(task) else []) + ["cloud"]
+
+
+def _requeue_company_holds(has_ollama: bool) -> list[str]:
+    """Release tasks whose company or project hold no longer applies."""
+    released = []
+    for task in tasks.by_status("WAITING"):
+        if (task["blockers"] or "").startswith(projects.HOLD) and not projects.hold_reason(
+                task, _executors(task, task["model_class"] or "B", has_ollama)):
+            tasks.update(task["task_id"], status="READY", blockers="", last_error="")
+            db.log_event("aion", "task.hold_lifted", task["task_id"])
+            released.append(task["task_id"])
+    return released
+
+
 def _next_resume_point() -> str:
     nxt = tasks.next_task()
     return (f"work {nxt['task_id']}: {nxt['next_action'] or nxt['title']}" if nxt
@@ -408,7 +461,7 @@ def _next_resume_point() -> str:
 
 def _raise_approval(task) -> str:
     return approvals.create(
-        task["title"], why="the step crosses an owner authority boundary",
+        task["title"], project=task["project"], why="the step crosses an owner authority boundary",
         cost="see the task description", reversibility="unknown",
         prepared="everything up to the boundary is ready",
         resumes=task["next_action"] or "execute the prepared step",
@@ -441,8 +494,14 @@ def _preview(task) -> dict:
     """What would happen to this task, without touching anything."""
     cls = task["model_class"] or "B"
     route = agents.route(task["kind"] or "code", complexity=min(5, task["priority"] + 1))
+    has_ollama = ollama_available()
+    held = projects.hold_reason(task, _executors(task, cls, has_ollama))
     if cls == "C":
         action = "left for a strong session"
+    elif held:
+        action = f"held — {held}"
+    elif cls != "D" and projects.needs_owner(task):
+        action = "raised as an owner approval"
     elif cls == "D":
         action = "raised as an owner approval"
     elif task["exec_command"]:
@@ -451,7 +510,7 @@ def _preview(task) -> dict:
             action = f"run `{task['exec_command']}`"
         except Refused as exc:
             action = f"BLOCKED — {exc}"
-    elif cls == "A" and ollama_available():
+    elif cls == "A" and has_ollama:
         action = "prompt the local model"
     elif not cloud_allowed(task):
         action = f"held — {DATA_CLASS_HOLD}"
@@ -522,7 +581,7 @@ def _execute(task, cls: str, *, dry_run: bool, session_id: str | None) -> dict:
                                      f"`aion task-update {task_id} --status READY`")
             return {"task_id": task_id, "status": "BLOCKED", "detail": str(exc)}
         approval_id = approvals.create(
-            action, why=str(exc), cost="none directly", reversibility="depends on the command",
+            action, project=task["project"], why=str(exc), cost="none directly", reversibility="depends on the command",
             prepared="the command is prepared; it runs only if its program is also allowed "
                      "on the PC with `aion allow-command`",
             resumes="execute the command", task_id=task_id)
@@ -652,7 +711,8 @@ def _do_work(task, cls: str, *, prepared_context: dict | None = None) -> dict:
         out = run_ollama(prompt)
         return {"ok": out["ok"] and bool(out["output"]), "output": out["output"],
                 "how": f"local model {out.get('model')}", "model": out.get("model", "ollama")}
-    if cls == "B" and auxiliary_eligible(task):
+    if (cls == "B" and auxiliary_eligible(task)
+            and projects.allows_executor(task["project"], "auxiliary")):
         from . import model_gateway
         aux = model_gateway.complete(prompt, data_class=task["data_class"], task_id=task["task_id"])
         if aux.get("ok"):
@@ -669,6 +729,10 @@ def _do_work(task, cls: str, *, prepared_context: dict | None = None) -> dict:
         db.log_event("aion", "task.data_class_hold", task["task_id"], cls)
         return {"ok": False, "unavailable": True, "blockers": DATA_CLASS_HOLD,
                 "output": f"{DATA_CLASS_HOLD}; nothing was sent"}
+    if not projects.allows_executor(task["project"], "cloud"):
+        return {"ok": False, "unavailable": True,
+                "blockers": f"{projects.HOLD}cloud is not allowed for {task['project']}",
+                "output": "the permitted executor did not answer; nothing was sent to the cloud worker"}
     out = run_cloud(prompt, timeout_s=CLASS_B_TIMEOUT_S if cls == "B" else TIMEOUT_S)
     if not out["ok"]:
         # Missing executors and bounded timeouts are environmental limits, not

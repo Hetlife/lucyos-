@@ -175,9 +175,12 @@ def money() -> str:
     return _clean("\n".join(lines))
 
 
-def task_list(limit: int = 5) -> str:
-    rows = tasks.ready(limit)
-    inbox = tasks.by_status("INBOX")
+def task_list(limit: int = 5, projects: set[str] | None = None) -> str:
+    """The queue; `projects` (lowercase ids) narrows it to one project or company."""
+    def mine(rows):
+        return [r for r in rows if projects is None or r["project"].lower() in projects]
+    rows = mine(tasks.ready(None))[:limit]
+    inbox = mine(tasks.by_status("INBOX"))
     saved = ("" if not inbox else
              f"\n\nSAVED FOR TRIAGE ({len(inbox)}, not run until made READY)\n"
              + "\n".join(f"{r['task_id']} · {r['title']}" for r in inbox[:limit]))

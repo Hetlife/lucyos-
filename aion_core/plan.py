@@ -129,7 +129,8 @@ def apply(doc: dict, *, source: str = "strong-model plan") -> dict:
 
     memory.decide(f"plan {plan_id}", doc["objective"],
                   rationale=doc.get("bottleneck", ""), evidence=source,
-                  confidence="SUPPORTED_FACT", made_by="strong model")
+                  confidence="SUPPORTED_FACT", made_by="strong model",
+                  project=doc.get("project", "default"))
 
     id_map: dict[str, str] = {}
     order = _topological(doc["steps"])

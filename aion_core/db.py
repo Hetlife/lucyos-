@@ -21,6 +21,31 @@ CREATE TABLE IF NOT EXISTS meta (
     value TEXT NOT NULL
 );
 
+-- A company.  NOCASE because project names were free text before v13 and the
+-- context compiler already treats "Acme" and "acme" as one project.
+CREATE TABLE IF NOT EXISTS workspaces (
+    workspace_id    TEXT PRIMARY KEY COLLATE NOCASE,
+    name            TEXT NOT NULL,
+    kind            TEXT NOT NULL DEFAULT 'company',   -- company | personal
+    status          TEXT NOT NULL DEFAULT 'ACTIVE',    -- ACTIVE | PAUSED | ARCHIVED
+    policy_json     TEXT NOT NULL DEFAULT '{}',
+    definition_path TEXT NOT NULL DEFAULT '',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+    project_id      TEXT PRIMARY KEY COLLATE NOCASE,
+    workspace_id    TEXT NOT NULL COLLATE NOCASE REFERENCES workspaces(workspace_id),
+    name            TEXT NOT NULL,
+    objective       TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'ACTIVE',    -- ACTIVE | PAUSED | ARCHIVED
+    policy_json     TEXT NOT NULL DEFAULT '{}',
+    definition_path TEXT NOT NULL DEFAULT '',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tasks (
     task_id           TEXT PRIMARY KEY,
     project           TEXT NOT NULL DEFAULT 'default',
@@ -583,7 +608,33 @@ def _migrate(conn: sqlite3.Connection) -> None:
             if name not in have:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {spec}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_finance_delivery ON finance(delivery_id)")
+    _seed_workspaces(conn)
     conn.commit()
+
+
+def _seed_workspaces(conn: sqlite3.Connection) -> None:
+    """v13, once: one neutral home, holding every project name already in use.
+
+    No company is created here.  Which companies exist is the owner's to say.
+    """
+    if conn.execute("SELECT 1 FROM workspaces LIMIT 1").fetchone():
+        return
+    from . import util
+    now = util.now()
+    conn.execute("INSERT OR IGNORE INTO workspaces(workspace_id, name, kind, created_at, updated_at) "
+                 "VALUES('personal', 'Personal', 'personal', ?, ?)", (now, now))
+    names = {"default": None, "lucyos": None}  # dict: keep the order stable
+    for table in ("tasks", "finance", "deliveries", "memory", "approvals", "packets",
+                  "monthly_closes", "intake_records"):
+        names.update((r[0], None) for r in conn.execute(
+            f"SELECT DISTINCT project FROM {table} WHERE project != '' ORDER BY project"))
+    conn.executemany(
+        "INSERT OR IGNORE INTO projects(project_id, workspace_id, name, created_at, updated_at) "
+        "VALUES(?, 'personal', ?, ?, ?)", [(n, n, now, now) for n in names])
+    # Older worker approvals were all filed under 'default', whatever the task.
+    conn.execute(
+        "UPDATE approvals SET project=(SELECT t.project FROM tasks t WHERE t.task_id=approvals.task_id) "
+        "WHERE project='default' AND task_id IN (SELECT task_id FROM tasks)")
 
 
 def close() -> None:
