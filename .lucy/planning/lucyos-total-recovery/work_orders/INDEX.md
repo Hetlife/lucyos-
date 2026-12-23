@@ -57,6 +57,16 @@
 | [TR-1-08](TR-1-08.md) | Session logs with foreign absolute paths must not block task execution | CLAUDE_CODE | none | YES | DONE (#95, live run pending) |
 | [TR-2-06](TR-2-06.md) | Encrypted secrets escrow backup (`aion secrets-backup`) | CLAUDE_CODE | none | YES | PR open |
 | [TR-C-05](TR-C-05.md) | Resolve PR #2 by salvage and close (never merge) | CLAUDE_CODE + OWNER | none | NO | PR open (owner tag + close pending) |
+| [TR-S-01](TR-S-01.md) | Ratify the sensitive data design and record overrides | FABLE + OWNER | none | YES | PROPOSED |
+| [TR-S-02](TR-S-02.md) | Block sensitive tasks from outside AI services | CLAUDE_CODE | TR-S-01 | YES | PROPOSED |
+| [TR-S-03](TR-S-03.md) | Machine and backup baseline | CLAUDE_CODE + OWNER | TR-S-01; live part needs Lucy-den | YES | PROPOSED |
+| [TR-S-04](TR-S-04.md) | Detect Indian business and identity numbers | CLAUDE_CODE | TR-S-01 | YES | PROPOSED |
+| [TR-S-05](TR-S-05.md) | Prove the encryption tool and key handling | CLAUDE_CODE + OWNER | TR-S-01, TR-S-03 | YES | PROPOSED |
+| [TR-S-06](TR-S-06.md) | Build the vault store | CLAUDE_CODE | TR-S-02, TR-S-05, TR-5-02, TR-5-03 | YES | PROPOSED |
+| [TR-S-07](TR-S-07.md) | Gate every open and every share | CLAUDE_CODE | TR-S-06, TR-5-06 | YES | PROPOSED |
+| [TR-S-08](TR-S-08.md) | Tamper-evident access record | CLAUDE_CODE | TR-S-06 | YES | PROPOSED |
+| [TR-S-09](TR-S-09.md) | Recovery, rotation and incident drills | CODEX + OWNER | TR-S-06, TR-S-08, TR-2-02, TR-2-03 | YES | PROPOSED |
+| [TR-S-10](TR-S-10.md) | Security harness, outside review and go-live | CLAUDE_CODE + OWNER | TR-S-02 to TR-S-09 | YES | PROPOSED |
 
-55 work orders. Status column refreshed 2026-10-04 (`18_AUDIT_20261004.md` §5); the roles and wave order are in `19_SONNET_PLAN.md`. Phases: 0 reality, 1 control plane, 2 runtime, 3 interfaces, 4 executors, 5 projects, 6 deployment, 7 Mac, 8 value, C cleanup, I interface.
+66 work orders. Status column refreshed 2026-10-04 (`18_AUDIT_20261004.md` §5); the roles and wave order are in `19_SONNET_PLAN.md`. Phases: 0 reality, 1 control plane, 2 runtime, 3 interfaces, 4 executors, 5 projects, 6 deployment, 7 Mac, 8 value, C cleanup, I interface, S sensitive data (`22_SENSITIVE_DATA_SECURITY.md`).
 | [TR-R-01](TR-R-01.md) | Land the verified integration batch; main CI green | OWNER + FABLE | none | YES (#111) | DONE 2026-11-14 (#116, #117, #111, #115 merged; #109 still to close) |

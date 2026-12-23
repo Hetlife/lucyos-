@@ -91,3 +91,5 @@ Wave 1 and F1 merged; main 843 tests OK, boundaries 0, authority drift still 6. 
 - Branch `fable/refreeze-and-mac-worker-20261114`: TR-7-01 (worker plist `StartInterval` 600) and TR-0-03 re-freeze, authority drift 7 -> 0. Owner merges with admin bypass (baseline is constitutional).
 - Still open: close #109; owner-run branch deletion (77 CONTAINED, 8 PATCH_IN_BASE; agents cannot delete refs, ISSUE-046); Stage A1-A3 on Lucy-den; TR-5-01/5-02 projects.
 
+## Update 2026-12-23 (sensitive data security added to the plan)
+Owner asked for encrypted storage of sensitive information with layers, protocols, gates and a harness. Added `22_SENSITIVE_DATA_SECURITY.md`, TR-S-01..10, gate LS, D-18..D-21, ISSUE-051..053. Planning only; no code changed. Next: owner reviews, then TR-S-01.

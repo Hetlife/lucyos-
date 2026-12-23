@@ -73,6 +73,19 @@ Exit: **L6 MAC PRODUCTION READY**. Rollback: Lucy-den resumes as primary.
 | TR-8-04 | Second workload (strategy-factory project) created through the phase-5 path | OWNER + CLAUDE_CODE | phase 5 |
 Exit: **L7** measured for 14 consecutive days. Rollback: disable the schedule.
 
+## Phase S — Sensitive data security (proposed 2026-12-23; design in `22_`)
+| TR-S-01 | Ratify the design and record overrides | FABLE + OWNER | — |
+| TR-S-02 | Block sensitive tasks from outside AI services | CLAUDE_CODE | TR-S-01 |
+| TR-S-03 | Machine and backup baseline | CLAUDE_CODE + OWNER | TR-S-01 |
+| TR-S-04 | Detect Indian business and identity numbers | CLAUDE_CODE | TR-S-01 |
+| TR-S-05 | Prove the encryption tool and key handling | CLAUDE_CODE + OWNER | TR-S-03 |
+| TR-S-06 | Vault store | CLAUDE_CODE | TR-S-02, TR-S-05, TR-5-02/03 |
+| TR-S-07 | Gate every open and every share | CLAUDE_CODE | TR-S-06, TR-5-06 |
+| TR-S-08 | Tamper-evident access record | CLAUDE_CODE | TR-S-06 |
+| TR-S-09 | Recovery, rotation and incident drills | CODEX + OWNER | TR-S-06, TR-S-08, TR-2-02/03 |
+| TR-S-10 | Harness, outside review and go-live | CLAUDE_CODE + OWNER | TR-S-02..09 |
+Exit: **LS**. No real CONFIDENTIAL or SECRET data in Lucy OS, and no unattended company work on it, before LS. Rollback: `vault_enabled` = 0 and `aion vault lock`.
+
 ## Critical path
 TR-0-04 (census) -> TR-1-03 (write verb) -> TR-1-05 (live E2E) -> TR-3-01 (phone) -> TR-4-02 (executors) -> TR-5-02..06 (projects) -> TR-8-02 (value). Everything else runs in parallel lanes.
 

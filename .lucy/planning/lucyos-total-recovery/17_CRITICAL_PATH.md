@@ -24,3 +24,6 @@ Meta direct bridge, SCG crypto gateway, LucyNest touch hardware, Framer, new UI 
 
 ## Level gates on the path
 L1 closes with TR-0-03 + TR-1-01 + TR-1-02 + TR-2-02. L2 with TR-1-05/TR-3-01. L3 with TR-4-02/03 + the 3-step PLAN proof. L4/L5 with phase 5. L6 with TR-7-03. L7 with 14 days of TR-8-02/03.
+
+## Sensitive data lane (proposed 2026-12-23)
+TR-S-01 -> TR-S-02/03/04 run beside Phase 5. TR-S-06 waits for TR-5-02/03. Gate LS closes before TR-8-04 or any unattended work uses real CONFIDENTIAL or SECRET data. See `22_SENSITIVE_DATA_SECURITY.md` section 11.
