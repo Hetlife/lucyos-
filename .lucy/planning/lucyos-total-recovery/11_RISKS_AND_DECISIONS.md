@@ -40,3 +40,11 @@
 | D-15 | The Main Control Center is `web/` + `bridges/http_server.py` + `aion_core/api.py`; no new frontend stack, no Framer runtime, no Node toolchain | 629 lines already implement auth, SSE, offline queue, approvals; PR #53 and the Drive design reference agree; interface work becomes read models + sections (TR-I-01/02) |
 | D-16 | Context compilation stays mandatory and fail-closed for model classes (A/B/C) and is removed from the DET path | ISSUE-030; deterministic steps need no context and must not depend on git |
 | D-17 | Cleanup follows `14_CLEANUP_REGISTER.md`; nothing is deleted before it is archived under `.lucy/archive/` or tagged | master-prompt rule: archive when uncertain, keep rollback trivial |
+
+## Decisions owed by the owner for sensitive data (2026-12-23, `22_`)
+| ID | Decision | Default if silent |
+|---|---|---|
+| D-18 | Make `lucyos-` and `SCS_DESIGN` private? | recommended; owner does it in GitHub settings. Check CI minutes first, and note that copies already made stay out there. Private does not mean sensitive data may be committed |
+| D-19 | Encryption tool: `age`, or an AES-256 tool because a client contract requires it? | `age`, confirmed by TR-S-05 |
+| D-20 | May outside AI services (Claude, ChatGPT) read CONFIDENTIAL files? | only with an approval per file; SECRET never |
+| D-21 | Who holds the second copy of the recovery key, and where? | no default; TR-S-05 cannot finish without it |
