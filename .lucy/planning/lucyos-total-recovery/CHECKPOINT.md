@@ -93,3 +93,10 @@ Wave 1 and F1 merged; main 843 tests OK, boundaries 0, authority drift still 6. 
 
 ## Update 2026-12-23 (sensitive data security added to the plan)
 Owner asked for encrypted storage of sensitive information with layers, protocols, gates and a harness. Added `22_SENSITIVE_DATA_SECURITY.md`, TR-S-01..10, gate LS, D-18..D-21, ISSUE-051..053. Planning only; no code changed. Next: owner reviews, then TR-S-01.
+
+## Update 2026-12-23 (owner workflows driven end to end)
+- Merged: #121 (TR-S-02 worker part), #122 (ISSUE-054..058), #123 and #124 (TR-1-09, ISSUE-059..062). 927 tests, 3 skipped.
+- All nine were found by running the real commands on a throwaway `AION_HOME`; the suite was green throughout. Do both before calling main healthy.
+- Authority re-frozen after #124, drift 2 -> 0, under the same one-time owner exception.
+- Known and open: the web Add box sends "[IDEA] ..." through the command router, so an idea containing "pause" pauses automation (iPhone interface work owns the fix).
+- Lucy-den still has to be updated to get any of this. Next: TR-5-01, then TR-5-02, after the owner agrees.
