@@ -90,7 +90,8 @@
     "model_gateway",
     "platform_resolver",
     "semantic_recall",
-    "usage_telemetry"
+    "usage_telemetry",
+    "projects"
   ],
   "sqlite_connect_allowed": [
     "aion_core/db.py",
@@ -160,7 +161,9 @@
       "aion_core/worker.py"
     ],
     "TR-5-02": [
-      "aion_core/db.py"
+      "aion_core/config.py",
+      "aion_core/db.py",
+      "aion_core/worker.py"
     ],
     "TR-5-03": [
       "aion_core/router.py"
