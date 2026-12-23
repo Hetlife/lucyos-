@@ -58,7 +58,7 @@
 | [TR-2-06](TR-2-06.md) | Encrypted secrets escrow backup (`aion secrets-backup`) | CLAUDE_CODE | none | YES | PR open |
 | [TR-C-05](TR-C-05.md) | Resolve PR #2 by salvage and close (never merge) | CLAUDE_CODE + OWNER | none | NO | PR open (owner tag + close pending) |
 | [TR-S-01](TR-S-01.md) | Ratify the sensitive data design and record overrides | FABLE + OWNER | none | YES | PROPOSED |
-| [TR-S-02](TR-S-02.md) | Block sensitive tasks from outside AI services | CLAUDE_CODE | TR-S-01 | YES | PROPOSED |
+| [TR-S-02](TR-S-02.md) | Block sensitive tasks from outside AI services | CLAUDE_CODE | TR-S-01 (worker part taken early, owner exception) | YES | PARTLY (worker block in PR; AI tools run by `exec_command`, the HTTP task feed and copied context remain) |
 | [TR-S-03](TR-S-03.md) | Machine and backup baseline | CLAUDE_CODE + OWNER | TR-S-01; live part needs Lucy-den | YES | PROPOSED |
 | [TR-S-04](TR-S-04.md) | Detect Indian business and identity numbers | CLAUDE_CODE | TR-S-01 | YES | PROPOSED |
 | [TR-S-05](TR-S-05.md) | Prove the encryption tool and key handling | CLAUDE_CODE + OWNER | TR-S-01, TR-S-03 | YES | PROPOSED |
