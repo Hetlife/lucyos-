@@ -29,12 +29,12 @@
 | [TR-4-04](TR-4-04.md) | Routing report with cost per verified task per executor | DETERMINISTIC | TR-2-05, TR-4-02 | NO |  |
 | [TR-4-05](TR-4-05.md) | Independent verification step for model outputs | CLAUDE_CODE | TR-4-02 (executor registry) preferred but not required | NO |  |
 | [TR-4-06](TR-4-06.md) | Alternative-path memo for blocked tasks | CLAUDE_CODE | none | NO |  |
-| [TR-5-01](TR-5-01.md) | Ratify the project/company/app schema and record overrides | FABLE + OWNER | TR-0-03 | YES |  |
-| [TR-5-02](TR-5-02.md) | Migration v13: workspaces, projects, project_integrations + CLI | CLAUDE_CODE | TR-5-01 | YES |  |
-| [TR-5-03](TR-5-03.md) | Project scoping across tasks, memory, context, finance | CLAUDE_CODE | TR-5-02 | NO |  |
+| [TR-5-01](TR-5-01.md) | Ratify the project/company/app schema and record overrides | FABLE + OWNER | TR-0-03 | YES | DONE for TR-5-02 (owner, 2026-12-23) |
+| [TR-5-02](TR-5-02.md) | Companies and projects: records, scoping and limits | OPUS (owner exception) | override `"TR-5-02": [config.py, db.py, worker.py]` | YES | IN PROGRESS |
+| [TR-5-03](TR-5-03.md) | Project scoping across tasks, memory, context, finance | CLAUDE_CODE | TR-5-02 | NO | covered by TR-5-02 |
 | [TR-5-04](TR-5-04.md) | Integration manifest kind and lifecycle commands | CLAUDE_CODE | TR-5-02 | YES |  |
 | [TR-5-05](TR-5-05.md) | SEVAA as the first integration manifest | CLAUDE_CODE | TR-5-04 | NO |  |
-| [TR-5-06](TR-5-06.md) | Project policy enforced in routing, governor and worker | CLAUDE_CODE | TR-5-02, TR-5-01 | YES |  |
+| [TR-5-06](TR-5-06.md) | Project policy enforced in routing, governor and worker | CLAUDE_CODE | TR-5-02, TR-5-01 | YES | worker part covered by TR-5-02 |
 | [TR-5-07](TR-5-07.md) | Scoped secrets resolver | CLAUDE_CODE | TR-5-02 | YES |  |
 | [TR-6-01](TR-6-01.md) | Mark-2 DC-1 deploy at the named SHA | CODEX | TR-0-03 wrote the SHA | YES |  |
 | [TR-6-02](TR-6-02.md) | Clean-machine proof on a fresh Mark-2 user | CODEX | TR-2-01 | NO |  |
