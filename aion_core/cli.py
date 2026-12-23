@@ -98,6 +98,9 @@ def _main(argv=None) -> int:
     sub.add_parser("seed", help="seed the opening objective, decisions and task queue")
     bk = sub.add_parser("backup", help="create a backup and restore-test it")
     bk.add_argument("--verify-only", action="store_true")
+    sb = sub.add_parser("secrets-backup", help="encrypted copy of private_state (passphrase from "
+                        "LUCYOS_SECRETS_ESCROW_PASSPHRASE or a prompt; never scheduled)")
+    sb.add_argument("--verify-only", action="store_true")
     sub.add_parser("openclaw-check", help="loopback reachability probe for an optional OpenClaw gateway")
     sub.add_parser("sevaa-reconcile", help="record newly verified-paid SEVAA payment links as revenue")
     sub.add_parser("export", help="write a portable archive of canonical state (no secrets)")
@@ -336,6 +339,20 @@ def _main(argv=None) -> int:
     ctx.add_argument("--budget-bytes", type=int)
     ctx.add_argument("--since")
     ctx.add_argument("--json", action="store_true")
+    ctx.add_argument("--harness-role", choices=["deterministic", "cheap", "specialist", "reviewer"])
+    ctx.add_argument("--slice", action="append", default=[], metavar="PATH:START:END")
+    ctx.add_argument("--expected-sha")
+    env = sub.add_parser("envelope-validate", help="validate one untrusted Lucy Envelope v1 without side effects")
+    env.add_argument("file", help="JSON file; does not grant authority to mutate")
+    env.add_argument("--allowed-path", action="append", default=[])
+    arank = sub.add_parser("agent-rank", help="read-only AION registry reliability/cost candidates")
+    arank.add_argument("capability")
+    team = sub.add_parser("agent-team-plan", help="validate existing AION child task collaboration without claiming")
+    team.add_argument("parent_task_id")
+    team.add_argument("assignments_json")
+    dispute = sub.add_parser("agent-dispute", help="evidence triage for untrusted multi-agent reviews")
+    dispute.add_argument("proposal_json")
+    dispute.add_argument("reviews_json")
 
     cctx = sub.add_parser("context-compile", help="build read-only derived local context")
     cctx.add_argument("--task", default=None)
@@ -403,6 +420,17 @@ def _main(argv=None) -> int:
         if not args.verify_only:
             _print(f"created {backup.create()}")
         result = backup.verify()
+        _print(result["detail"])
+        return 0 if result["ok"] else 1
+    elif cmd == "secrets-backup":
+        try:
+            passphrase = backup.escrow_passphrase()
+            if not args.verify_only:
+                _print(f"created {backup.secrets_backup(passphrase)}")
+        except backup.BackupError as exc:
+            _print(str(exc))
+            return 1
+        result = backup.secrets_verify(passphrase)
         _print(result["detail"])
         return 0 if result["ok"] else 1
     elif cmd == "sevaa-reconcile":
@@ -697,9 +725,44 @@ def _main(argv=None) -> int:
     elif cmd == "context":
         from . import context
         try:
-            _print(context.build(args.task_id, module=args.module, budget_bytes=args.budget_bytes,
-                                 since=args.since, json_output=args.json))
+            if args.harness_role:
+                if args.module or args.since:
+                    raise ValueError("--harness-role cannot combine with --module or --since")
+                slices = []
+                for item in args.slice:
+                    path, start, end = item.rsplit(":", 2)
+                    slices.append((path, int(start), int(end)))
+                _print(context.compile_agent_packet(
+                    args.task_id, role=args.harness_role, slices=slices,
+                    budget_bytes=args.budget_bytes or 8192, expected_sha=args.expected_sha))
+            else:
+                if args.slice or args.expected_sha:
+                    raise ValueError("--slice and --expected-sha require --harness-role")
+                _print(context.build(args.task_id, module=args.module, budget_bytes=args.budget_bytes,
+                                     since=args.since, json_output=args.json))
         except (ValueError, OSError) as exc:
+            raise CliError(security.redact(str(exc))) from None
+    elif cmd == "envelope-validate":
+        from . import packets
+        try:
+            data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+            packets.validate_agent_envelope(data, allowed_paths=args.allowed_path)
+            _print({"status": "VALID", "authorized_mutation": False})
+        except (ValueError, OSError, packets.PacketError) as exc:
+            raise CliError(security.redact(str(exc))) from None
+    elif cmd in ("agent-rank", "agent-team-plan", "agent-dispute"):
+        from . import packets
+        try:
+            if cmd == "agent-rank":
+                _print(packets.rank_agent_candidates(args.capability))
+            elif cmd == "agent-team-plan":
+                body = json.loads(Path(args.assignments_json).read_text(encoding="utf-8"))
+                _print(packets.propose_agent_collaboration(args.parent_task_id, body))
+            else:
+                proposal = json.loads(Path(args.proposal_json).read_text(encoding="utf-8"))
+                reviews = json.loads(Path(args.reviews_json).read_text(encoding="utf-8"))
+                _print(packets.adjudicate_agent_reviews(proposal, reviews))
+        except (ValueError, OSError, packets.PacketError) as exc:
             raise CliError(security.redact(str(exc))) from None
     elif cmd == "context-compile":
         from .recall import context_compiler
