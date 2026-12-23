@@ -187,6 +187,10 @@
     ],
     "TR-S-02": [
       "aion_core/worker.py"
+    ],
+    "TR-1-09": [
+      "aion_core/router.py",
+      "aion_core/worker.py"
     ]
   },
   "allowed_executor_scope": {

@@ -55,6 +55,7 @@
 | [TR-I-02](TR-I-02.md) | Control Center: machines, routing, sessions, search | CLAUDE_CODE | TR-I-01 | NO |  |
 | [TR-1-07](TR-1-07.md) | Guard: bridge messages that are not LucyOS commands must not become tasks | CLAUDE_CODE | TR-1-05 evidence | YES |  |
 | [TR-1-08](TR-1-08.md) | Session logs with foreign absolute paths must not block task execution | CLAUDE_CODE | none | YES | DONE (#95, live run pending) |
+| [TR-1-09](TR-1-09.md) | Approvals and holds end; automation restarts only on the exact word | OPUS (owner exception) | override `"TR-1-09": [router.py, worker.py]` | YES | IN PROGRESS |
 | [TR-2-06](TR-2-06.md) | Encrypted secrets escrow backup (`aion secrets-backup`) | CLAUDE_CODE | none | YES | PR open |
 | [TR-C-05](TR-C-05.md) | Resolve PR #2 by salvage and close (never merge) | CLAUDE_CODE + OWNER | none | NO | PR open (owner tag + close pending) |
 | [TR-S-01](TR-S-01.md) | Ratify the sensitive data design and record overrides | FABLE + OWNER | none | YES | PROPOSED |
@@ -68,5 +69,5 @@
 | [TR-S-09](TR-S-09.md) | Recovery, rotation and incident drills | CODEX + OWNER | TR-S-06, TR-S-08, TR-2-02, TR-2-03 | YES | PROPOSED |
 | [TR-S-10](TR-S-10.md) | Security harness, outside review and go-live | CLAUDE_CODE + OWNER | TR-S-02 to TR-S-09 | YES | PROPOSED |
 
-66 work orders. Status column refreshed 2026-10-04 (`18_AUDIT_20261004.md` §5); the roles and wave order are in `19_SONNET_PLAN.md`. Phases: 0 reality, 1 control plane, 2 runtime, 3 interfaces, 4 executors, 5 projects, 6 deployment, 7 Mac, 8 value, C cleanup, I interface, S sensitive data (`22_SENSITIVE_DATA_SECURITY.md`).
+67 work orders. Status column refreshed 2026-10-04 (`18_AUDIT_20261004.md` §5); the roles and wave order are in `19_SONNET_PLAN.md`. Phases: 0 reality, 1 control plane, 2 runtime, 3 interfaces, 4 executors, 5 projects, 6 deployment, 7 Mac, 8 value, C cleanup, I interface, S sensitive data (`22_SENSITIVE_DATA_SECURITY.md`).
 | [TR-R-01](TR-R-01.md) | Land the verified integration batch; main CI green | OWNER + FABLE | none | YES (#111) | DONE 2026-11-14 (#116, #117, #111, #115 merged; #109 still to close) |
