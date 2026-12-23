@@ -409,6 +409,16 @@ def _raise_approval(task) -> str:
 AUX_FORBIDDEN_KINDS = {"architecture", "security_review", "finance_reason", "legal", "production_deploy", "real_money"}
 
 
+# Only these classes may reach a model outside this machine (ISSUE-051).  A new
+# or unknown class is held, so a typo can never widen what leaves.
+CLOUD_DATA_CLASSES = {"PUBLIC", "INTERNAL"}
+DATA_CLASS_HOLD = "DATA_CLASS_HOLD: sensitive task, local model only"
+
+
+def cloud_allowed(task) -> bool:
+    return str(task["data_class"] or "").strip().upper() in CLOUD_DATA_CLASSES
+
+
 def auxiliary_eligible(task) -> bool:
     """Conservative gate for free external models: explicit PUBLIC + low risk + independent validation."""
     return (str(task["data_class"] or "INTERNAL").upper() == "PUBLIC"
@@ -432,9 +442,12 @@ def _preview(task) -> dict:
             action = f"run `{task['exec_command']}`"
         except Refused as exc:
             action = f"BLOCKED — {exc}"
+    elif cls == "A" and ollama_available():
+        action = "prompt the local model"
+    elif not cloud_allowed(task):
+        action = f"held — {DATA_CLASS_HOLD}"
     elif cls == "A":
-        action = ("prompt the local model" if ollama_available()
-                  else "no local model — would fall through to the cloud worker")
+        action = "no local model — would fall through to the cloud worker"
     else:
         if cls == "B" and auxiliary_eligible(task):
             action = "try an eligible E0 auxiliary provider, then fall back to the cloud worker"
@@ -503,11 +516,12 @@ def _execute(task, cls: str, *, dry_run: bool, session_id: str | None) -> dict:
             # Retrying cannot help until the machine gains an executor, so this
             # waits without burning a retry — and the loop moves to other work.
             tasks.update(task_id, status="WAITING", owner_agent=None,
-                         blockers=tasks.EXECUTOR_WAIT_BLOCKERS.get(
+                         blockers=produced.get("blockers") or tasks.EXECUTOR_WAIT_BLOCKERS.get(
                              cls, f"no {cls}-class executor on this machine"),
                          last_error=produced["output"][:400])
             if session_id:
-                sessions.log(session_id, "note", f"{task_id} waiting: no {cls} executor")
+                sessions.log(session_id, "note", f"{task_id} waiting: "
+                             + (produced.get("blockers") or f"no {cls} executor"))
             return {"task_id": task_id, "status": "WAITING", "class": cls,
                     "detail": produced["output"][:300]}
         return _fail(task_id, cls, produced["output"], session_id)
@@ -629,6 +643,12 @@ def _do_work(task, cls: str, *, prepared_context: dict | None = None) -> dict:
                     "input_tokens": int(usage.get("prompt_tokens", 0) or 0),
                     "output_tokens": int(usage.get("completion_tokens", 0) or 0),
                     "cost_inr": 0.0}
+    if not cloud_allowed(task):
+        # Not an executor wait: that marker is requeued as soon as a cloud
+        # worker exists, which would retry this task on every loop.
+        db.log_event("aion", "task.data_class_hold", task["task_id"], cls)
+        return {"ok": False, "unavailable": True, "blockers": DATA_CLASS_HOLD,
+                "output": f"{DATA_CLASS_HOLD}; nothing was sent"}
     out = run_cloud(prompt, timeout_s=CLASS_B_TIMEOUT_S if cls == "B" else TIMEOUT_S)
     if not out["ok"]:
         # Missing executors and bounded timeouts are environmental limits, not
