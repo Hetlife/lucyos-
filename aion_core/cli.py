@@ -11,7 +11,7 @@ from pathlib import Path
 from . import (agents, approvals, backup, bootstrap, config, db, errors, experiments, fable,
                health, memory, metrics, notebook, owner_setup, packets, reports, resume, router,
                security, seed, sessions, tasks, util, plan, worker, governor, handoff,
-               milestones, deliveries, autonomy, learnrepo)
+               milestones, deliveries, autonomy, learnrepo, projects)
 
 
 def _print(text):
@@ -62,6 +62,37 @@ def _bridge_whatsapp(args) -> str:
     db.log_event("whatsapp", args.channel, args.principal,
                  f"verb={verb} key_id={args.key_id or '-'}")
     return router.handle(text, sender=f"{args.channel}:{args.principal}")
+
+
+def _company_command(args) -> str:
+    """`aion company ...` and `aion project ...`: the same verbs on two levels."""
+    is_company = args.cmd == "company"
+    table = "workspaces" if is_company else "projects"
+    show = projects.render_company if is_company else projects.render_project
+    if args.op == "list":
+        return "\n".join(
+            f"{c['workspace_id']} · {c['status']} · {c['name']}"
+            + ("" if is_company else "".join(
+                f"\n  {p['project_id']} · {p['status']} · {p['name']}"
+                for p in projects.in_company(c["workspace_id"])))
+            for c in projects.companies())
+    if args.op == "sync":
+        return json.dumps(projects.sync(), indent=2)
+    if args.op == "create":
+        if is_company:
+            projects.create_company(args.id, args.name)
+        else:
+            projects.create_project(args.id, args.company, args.name, args.objective)
+    elif args.op == "move":
+        projects.move_project(args.id, args.company)
+    elif args.op == "rename":
+        projects.rename(table, args.id, args.name)
+    elif args.op == "limits":
+        projects.set_limits(table, args.id, projects.parse_limits(args.limit))
+    elif args.op != "show":
+        projects.set_status(table, args.id, {"pause": "PAUSED", "resume": "ACTIVE",
+                                             "archive": "ARCHIVED"}[args.op])
+    return show(args.id)
 
 
 def main(argv=None) -> int:
@@ -116,6 +147,33 @@ def _main(argv=None) -> int:
 
     t = sub.add_parser("tasks", help="list top tasks")
     t.add_argument("--limit", type=int, default=10)
+    only = t.add_mutually_exclusive_group()
+    only.add_argument("--project")
+    only.add_argument("--company")
+
+    for noun, parent in (("company", None), ("project", "company")):
+        g = sub.add_parser(noun, help=f"create, limit, pause and inspect a {noun}")
+        ops = g.add_subparsers(dest="op", required=True)
+        ops.add_parser("list")
+        new = ops.add_parser("create")
+        new.add_argument("id")
+        new.add_argument("--name", default="")
+        for op in ("show", "pause", "resume", "archive"):
+            ops.add_parser(op).add_argument("id")
+        ren = ops.add_parser("rename", help="change the display name; the id stays")
+        ren.add_argument("id")
+        ren.add_argument("name")
+        lim = ops.add_parser("limits", help="set limits, e.g. daily_cap_inr=100; NAME= removes one")
+        lim.add_argument("id")
+        lim.add_argument("limit", nargs="+", metavar="NAME=VALUE",
+                         help=", ".join(projects.LIMITS))
+        if parent:
+            new.add_argument("--company", required=True)
+            new.add_argument("--objective", default="")
+            mv = ops.add_parser("move", help="move a project and its history to another company")
+            mv.add_argument("id")
+            mv.add_argument("--company", required=True)
+            ops.add_parser("sync", help="register the COMPANIES/ and PROJECTS/ definition files")
 
     tc = sub.add_parser("task-add")
     tc.add_argument("title")
@@ -247,10 +305,14 @@ def _main(argv=None) -> int:
     rem.add_argument("body")
     rem.add_argument("--confidence", default="INFERENCE", choices=list(memory.CONFIDENCE))
     rem.add_argument("--source", default="")
+    rem.add_argument("--project", default="default")
 
     se = sub.add_parser("search")
     se.add_argument("query", nargs="+")
     se.add_argument("--limit", type=int, default=10)
+    where = se.add_mutually_exclusive_group()
+    where.add_argument("--project", default="default")
+    where.add_argument("--all", action="store_true", help="search every company (recorded)")
 
     de = sub.add_parser("decide")
     de.add_argument("subject")
@@ -369,6 +431,10 @@ def _main(argv=None) -> int:
     if cmd not in ("init", "verify"):
         bootstrap.ensure()
 
+    # A misspelt project would escape its company's limits, so refuse it here.
+    if cmd in ("task-add", "money-add", "delivery-add", "month-close", "remember", "search"):
+        args.project = projects.require(args.project)
+
     if cmd == "init":
         n = bootstrap.ensure()
         reports.render_markdown_surfaces()
@@ -460,7 +526,15 @@ def _main(argv=None) -> int:
             return 1
         _print(result)
     elif cmd == "tasks":
-        _print(reports.task_list(args.limit))
+        scope = None
+        if args.project:
+            scope = {projects.require(args.project).lower()}
+        elif args.company:
+            projects.company(args.company)
+            scope = {r["project_id"].lower() for r in projects.in_company(args.company)}
+        _print(reports.task_list(args.limit, scope))
+    elif cmd in ("company", "project"):
+        _print(_company_command(args))
     elif cmd == "task-add":
         _print(tasks.create(args.title, project=args.project, priority=args.priority,
                             impact=args.impact, cost=args.cost, risk=args.risk,
@@ -480,8 +554,9 @@ def _main(argv=None) -> int:
     elif cmd == "task-fail":
         _print(f"{args.task_id} -> {tasks.fail(args.task_id, args.error)}")
     elif cmd == "approval-add":
+        held = tasks.get(args.task_id) if args.task_id else None
         aid = approvals.create(
-            args.action, why=args.why, cost=args.cost or "none",
+            args.action, project=held["project"] if held else "default", why=args.why, cost=args.cost or "none",
             max_downside=args.max_downside, expected_benefit=args.expected_benefit,
             reversibility=args.reversibility or "unknown", prepared=args.prepared,
             resumes=args.resumes, owner_action=args.owner_action,
@@ -572,9 +647,10 @@ def _main(argv=None) -> int:
         _print(autonomy.evaluate_day(args.day) if args.day else autonomy.evaluate_yesterday())
     elif cmd == "remember":
         _print(memory.remember(args.kind, args.title, args.body, confidence=args.confidence,
-                               source=args.source))
+                               project=args.project, source=args.source))
     elif cmd == "search":
-        rows = memory.search(" ".join(args.query), limit=args.limit)
+        rows = memory.search(" ".join(args.query), limit=args.limit,
+                             project=None if args.all else args.project)
         _print("\n".join(f"{r['memory_id']} [{r['kind']}/{r['confidence']}] {r['title']}"
                          for r in rows) or "no matches")
     elif cmd == "decide":
@@ -667,10 +743,15 @@ def _main(argv=None) -> int:
                 raise CliError(f"usage: aion plan {args.op} <file.json>")
             doc = plan.load(Path(args.target))
             problems = plan.validate(doc)
+            if projects.find(doc.get("project", "default")) is None:
+                problems.append(f"project {doc.get('project')!r} is not registered; "
+                                "create it with `aion project create`")
             if args.op == "check":
                 _print("plan is executable" if not problems
                        else "problems:\n  - " + "\n  - ".join(problems))
                 return 0 if not problems else 1
+            if problems:
+                raise CliError("plan rejected:\n  - " + "\n  - ".join(problems))
             result = plan.apply(doc, source=str(args.target))
             reports.render_markdown_surfaces()
             _print(result)

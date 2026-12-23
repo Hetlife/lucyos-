@@ -9,6 +9,7 @@ reaches outside its job.
 | `util.py` | Time, ids, hashes, atomic writes, JSON/JSONL | Never edit state without `atomic_write` |
 | `security.py` | Secret detection, redaction, path scanning | Anything touching messages or files |
 | `db.py` | SQLite schema, connection, events, idempotency | Adding a table or an idempotent action |
+| `projects.py` | Companies, their projects, and the limits work is held to | Adding a limit, or anything that reads across projects |
 | `tasks.py` | Task queue, ownership, value ranking, evidence gate | Changing how work is chosen |
 | `approvals.py` | Tier-3 approval queue and the WhatsApp card | Changing the authority boundary |
 | `agents.py` | Agent registry and model routing DET→A→B→C→D | Changing what runs where |
@@ -37,6 +38,9 @@ reaches outside its job.
 4. The database is the truth; markdown is regenerated from it.
 5. Every externally-triggered action goes through `db.seen` or a content hash so
    a retry cannot duplicate it.
+6. Anything handed to a worker comes from one project only. `memory.search`
+   defaults to one project; `project=None` crosses companies and is for the
+   owner. `semantic_recall` is not scoped, so do not give its results to a worker.
 
 
 ## Task reliability (Phase A+B)

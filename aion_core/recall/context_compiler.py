@@ -158,9 +158,12 @@ def _discover(repo: Path, db_path: Path, metrics: dict) -> tuple[list[dict], dic
                                 r["decided_at"] or r["created_at"], r["status"], "CONFIDENTIAL",
                                 f"sqlite:approvals:{r['approval_id']}", metrics)
             items.append(item); hashes[item["id"]] = item["content_hash"]
-        for r in conn.execute("SELECT * FROM errors ORDER BY created_at, error_id"):
+        # An error about a task quotes that task, so it belongs to the task's project.
+        for r in conn.execute(
+                "SELECT e.*, COALESCE(t.project, e.component) scope FROM errors e "
+                "LEFT JOIN tasks t ON t.task_id=e.task_id ORDER BY e.created_at, e.error_id"):
             body = "; ".join(x for x in (r["message"], r["root_cause"], r["fix"], r["lesson"]) if x)
-            item = _source_item("error", r["error_id"], r["component"], r["kind"], body,
+            item = _source_item("error", r["error_id"], r["scope"], r["kind"], body,
                                 r["resolved_at"] or r["created_at"], r["status"], "INTERNAL",
                                 f"sqlite:errors:{r['error_id']}", metrics)
             items.append(item); hashes[item["id"]] = item["content_hash"]

@@ -107,9 +107,11 @@ def money_split() -> dict:
 
 
 def projects() -> list[dict]:
-    """One entry per distinct project, real and simulated money kept apart."""
+    """Every registered project and its company, plus any name in use that is not
+    registered (company is null).  Real and simulated money kept apart."""
     conn = db.connect()
-    names = set()
+    known = {r["project_id"].lower(): r for r in conn.execute("SELECT * FROM projects")}
+    names = {r["project_id"] for r in known.values()}
     for table in ("tasks", "finance", "deliveries"):
         for row in conn.execute(f"SELECT DISTINCT project FROM {table}").fetchall():
             if row["project"]:
@@ -137,8 +139,11 @@ def projects() -> list[dict]:
         last_activity = conn.execute(
             "SELECT MAX(updated_at) t FROM tasks WHERE project=?", (name,)).fetchone()["t"]
 
+        entry = known.get(name.lower())
         out.append({
             "project": name,
+            "company": entry["workspace_id"] if entry else None,
+            "status": entry["status"] if entry else None,
             "task_counts": task_counts,
             "open_tasks": open_tasks,
             "real_net_inr": real_net,

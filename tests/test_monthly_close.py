@@ -56,7 +56,8 @@ class TestMonthlyClose(AionTest):
         self.assertEqual(latest["largest_revenue_share_pct"], 75.0)
 
     def test_cli_records_explicit_close_attestation(self):
-        from aion_core import cli, db
+        from aion_core import cli, db, projects
+        projects.create_project("one", "personal")
         self.assertEqual(cli.main([
             "month-close", "one", "2026-01", "--costs-complete",
             "--evidence", "reconciled-ledger-ref"]), 0)

@@ -47,7 +47,11 @@ def resolve(error_id: str, root_cause: str, fix: str, lesson: str = "") -> None:
     conn.commit()
     if lesson:
         from . import memory
-        memory.remember("lesson", f"lesson from {error_id}", lesson, confidence="SUPPORTED_FACT",
+        task = conn.execute(
+            "SELECT t.project FROM errors e JOIN tasks t ON t.task_id=e.task_id "
+            "WHERE e.error_id=?", (error_id.upper(),)).fetchone()
+        memory.remember("lesson", f"lesson from {error_id}", lesson,
+                        project=task["project"] if task else "default", confidence="SUPPORTED_FACT",
                         source=error_id)
 
 

@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from aion_core import (api, approvals, bootstrap, config, db, governor, metrics,  # noqa: E402
-                       router, security, tasks, util)
+                       projects, router, security, tasks, util)
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_ROOT = ROOT / "web"
@@ -95,6 +95,11 @@ def _claim_scs_task() -> dict | None:
         if safe_mode and model_class != "DET":
             continue
         if paid_b_held and model_class == "B":
+            continue
+        # The worker on the other end is outside this machine, so a company's
+        # limits treat it as the cloud slot.  The work loop raises the approval.
+        if (projects.hold_reason(row, ["DET" if model_class == "DET" else "cloud"])
+                or projects.needs_owner(row)):
             continue
         if tasks.claim(row["task_id"], agent):
             claimed = dict(tasks.get(row["task_id"]))

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "project_id": "sevaa-sales-os",
+  "workspace_id": "sevaaconnect",
+  "name": "SEVAA Sales OS",
+  "objective": "First real rupee (M0) from a paid SevaaConnect consultation, then a repeat payer (M1), before any public deployment or ad spend.",
+  "policy": {}
+}

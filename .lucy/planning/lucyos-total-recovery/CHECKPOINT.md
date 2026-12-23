@@ -100,3 +100,7 @@ Owner asked for encrypted storage of sensitive information with layers, protocol
 - Authority re-frozen after #124, drift 2 -> 0, under the same one-time owner exception.
 - Known and open: the web Add box sends "[IDEA] ..." through the command router, so an idea containing "pause" pauses automation (iPhone interface work owns the fix).
 - Lucy-den still has to be updated to get any of this. Next: TR-5-01, then TR-5-02, after the owner agrees.
+
+## Update 2026-12-23 (companies and projects)
+- TR-5-02 built under an owner exception (#127 permission, then the code PR): company and project records, scoping of context, memory and approvals, and limits enforced in the worker. Schema 12 -> 13; the upgrade is automatic.
+- Next: re-freeze the authority hashes, TR-5-07 (secrets per company), ISSUE-065 (cloud cost), then TR-S-05/06 (vault).
