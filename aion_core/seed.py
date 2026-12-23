@@ -162,7 +162,7 @@ TASKS = [
         validation_method="New tests in tests/test_bridge.py covering each fixed finding",
         next_action="Read bridges/whatsapp_bridge.py and aion_core/router.py")),
     ("Install Ollama and route class A work to it", dict(
-        model_class="DET", priority=2, impact=3, probability=0.9, unlocks=2, cost=1, risk=1,
+        model_class="D", priority=2, impact=3, probability=0.9, unlocks=2, cost=1, risk=1,
         description="Local models make classification, extraction, summarising and log parsing "
                     "free. Until it exists, class A work falls through to paid cloud calls.",
         success_criteria="`aion health` reports installed models and a class A task completes "
@@ -180,7 +180,7 @@ TASKS = [
         next_action="aion openclaw-check to see whether OpenClaw's WhatsApp can reach LucyOS; "
                     "the direct aion-bridge.service is optional")),
     ("Record the true current financial position", dict(
-        model_class="DET", priority=2, impact=3, probability=0.95, cost=1, risk=1,
+        model_class="D", priority=2, impact=3, probability=0.95, cost=1, risk=1,
         description="Every recurring cost and every rupee actually received, with evidence. "
                     "Without this the net number is fiction.",
         success_criteria="`aion money` shows real revenue, real cost and net, each backed by "
@@ -204,7 +204,7 @@ TASKS = [
         validation_method="A recorded decision plus queued capability tasks",
         next_action="Read the mission and milestones in memory, then write the ladder")),
     ("Set up an encrypted off-machine backup of private_state", dict(
-        model_class="DET", priority=3, impact=4, probability=0.9, cost=1, risk=1,
+        model_class="D", priority=3, impact=4, probability=0.9, cost=1, risk=1,
         description="Backups deliberately exclude secrets, so the secret store has no copy. "
                     "A disk failure would currently cost every credential.",
         success_criteria="An encrypted copy exists off the machine and has been restore-tested",

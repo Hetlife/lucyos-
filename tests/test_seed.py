@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from tests.base import AionTest
 from aion_core import backup, bootstrap, db, fable, memory, resume, seed, tasks
@@ -32,6 +33,16 @@ class TestSeed(AionTest):
                      if t["title"].startswith("Decompose")][0]
         self.assertEqual(decompose["dependencies"], design["task_id"])
         self.assertNotIn(decompose["task_id"], [t["task_id"] for t in tasks.ready(50)])
+
+    def test_the_first_loop_on_a_fresh_install_records_no_errors(self):
+        # Seeds are prose for a person or a model. A DET seed has no command to
+        # run, so it failed on the first pass and left a new install degraded.
+        from aion_core import errors, worker
+        seed.apply()
+        with mock.patch.object(worker, "ollama_available", return_value=False):
+            worker.work(20)
+        self.assertEqual(errors.open_errors(), [])
+        self.assertEqual(tasks.by_status("BLOCKED"), [])
 
     def test_a_seeded_install_reaches_fable_ready(self):
         seed.apply()
