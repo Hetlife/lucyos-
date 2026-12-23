@@ -23,7 +23,7 @@ class VerifyInstalledServicesTest(unittest.TestCase):
         self.units = base / "units"
         (self.repo / "systemd").mkdir(parents=True)
         self.units.mkdir()
-        template = "WorkingDirectory=@REPO@\nEnvironment=AION_HOME=@AION_HOME@\n"
+        template = "WorkingDirectory=@REPO@\nExecStart=@REPO@/scripts/run.sh\nEnvironment=AION_HOME=@AION_HOME@\n"
         for name in mod.UNITS:
             (self.repo / "systemd" / name).write_text(template)
             rendered = mod.render(template, repo=self.repo, aion_home=self.home)
@@ -51,6 +51,25 @@ class VerifyInstalledServicesTest(unittest.TestCase):
         report = mod.verify(self.repo, self.repo, self.home, self.units)
         self.assertFalse(report["ok"])
         self.assertIn({"unit": name, "status": "different"}, report["results"])
+
+    def test_wrong_working_directory_is_detected(self):
+        name = mod.UNITS[0]
+        p = self.units / name
+        p.write_text(p.read_text().replace(str(self.repo), "/wrong", 1))
+        self.assertIn({"unit": name, "status": "different"}, mod.verify(self.repo, self.repo, self.home, self.units)["results"])
+
+    def test_wrong_exec_start_is_detected(self):
+        name = mod.UNITS[0]
+        p = self.units / name
+        p.write_text(p.read_text().replace("/scripts/run.sh", "/scripts/wrong.sh"))
+        self.assertFalse(mod.verify(self.repo, self.repo, self.home, self.units)["ok"])
+
+    def test_report_does_not_include_environment_values(self):
+        name = mod.UNITS[0]
+        with (self.units / name).open("a") as f:
+            f.write("Environment=AUDIT_MARKER=synthetic-private-value\n")
+        import json
+        self.assertNotIn("synthetic-private-value", json.dumps(mod.verify(self.repo, self.repo, self.home, self.units)))
 
     def test_missing_installed_unit_is_detected(self):
         name = mod.UNITS[-1]
