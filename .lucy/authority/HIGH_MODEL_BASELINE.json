@@ -184,6 +184,9 @@
     ],
     "TR-C-03": [
       "aion_core/architecture.py"
+    ],
+    "TR-S-02": [
+      "aion_core/worker.py"
     ]
   },
   "allowed_executor_scope": {
