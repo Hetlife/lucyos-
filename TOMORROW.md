@@ -62,7 +62,8 @@ aion secrets set WHATSAPP_ALLOWED_SENDER     # your number, digits only, exact m
 aion secrets set WHATSAPP_GRAPH_API_VERSION  # copy from your Meta app console
 ```
 
-`WHATSAPP_BRIDGE_TOKEN` is only for the plain `webhook` adapter, not the service.
+`WHATSAPP_BRIDGE_TOKEN` is only for the plain `webhook` adapter, not the service;
+that adapter also needs `WHATSAPP_ALLOWED_SENDER` and refuses to start without both.
 
 Free and worth doing while you are there, so routine work costs nothing:
 

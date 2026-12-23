@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,8 +18,10 @@ def load_guard():
 class TestBoundaryGuard(unittest.TestCase):
     def test_warning_mode_reports_and_passes(self):
         guard = load_guard()
-        self.assertEqual(guard.main([]), 0)
-        report = json.loads((ROOT / "evidence/boundary_report.md").read_text().split("\n", 2)[2])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            self.assertEqual(guard.main(["--report", str(path)]), 0)
+            report = json.loads(path.read_text().split("\n", 2)[2])
         self.assertIn("violations", report)
 
     def test_repo_has_zero_boundary_findings(self):

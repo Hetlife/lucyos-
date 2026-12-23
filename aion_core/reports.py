@@ -177,13 +177,17 @@ def money() -> str:
 
 def task_list(limit: int = 5) -> str:
     rows = tasks.ready(limit)
+    inbox = tasks.by_status("INBOX")
+    saved = ("" if not inbox else
+             f"\n\nSAVED FOR TRIAGE ({len(inbox)}, not run until made READY)\n"
+             + "\n".join(f"{r['task_id']} · {r['title']}" for r in inbox[:limit]))
     if not rows:
-        return "No ready tasks. Everything is blocked, waiting or done — send `blockers`."
+        return _clean("No ready tasks. Everything is blocked, waiting or done — send `blockers`." + saved)
     lines = ["TOP TASKS (by expected value)"]
     for r in rows:
         lines.append(f"{r['task_id']} · v{tasks.value(r)} · {r['title']}"
                      + (f" → {r['next_action']}" if r["next_action"] else ""))
-    return _clean("\n".join(lines))
+    return _clean("\n".join(lines) + saved)
 
 
 def blockers() -> str:

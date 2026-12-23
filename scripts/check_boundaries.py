@@ -93,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--report", type=Path, help="also write a markdown report to this path")
     args = parser.parse_args(argv)
     raw = findings()
     exceptions = []
@@ -113,9 +114,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{item['path']}:{item['line']} [{item['rule']}] {item['detail']}")
         print(f"boundary scan: {len(violations)} violation(s), {len(exceptions)} known, "
               f"{len(stale)} stale; mode={'strict' if args.strict else 'warning'}")
-    report = REPO / "evidence" / "boundary_report.md"
-    report.parent.mkdir(exist_ok=True)
-    report.write_text("# Boundary scan\n\n" + json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if args.report:
+        args.report.write_text("# Boundary scan\n\n" + json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 1 if args.strict and (violations or stale) else 0
 
 

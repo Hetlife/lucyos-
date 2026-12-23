@@ -11,6 +11,7 @@ Three adapters ship here:
   file    — poll a directory for message files; the transport drops inbound
             files in `INBOX/whatsapp/` and reads replies from `OUTBOX/whatsapp/`.
   webhook — a dependency-free HTTP endpoint for a provider that POSTs JSON.
+            Refuses to start without a token and the one allowed sender.
 
 Security: the bridge never logs raw message bodies, refuses credential-shaped
 inbound text before it reaches state, and redacts every outbound reply.
@@ -36,9 +37,46 @@ from aion_core import bootstrap, config, db, resume, router, security, util  # n
 MAX_MESSAGE_BYTES = 4096
 
 
+def _same(supplied: str, expected: str) -> bool:
+    """Constant-time compare that never matches an unset expected value.
+
+    Bytes, because compare_digest raises on non-ASCII text and both sides of an
+    HTTP request can carry it.
+    """
+    return bool(expected) and hmac.compare_digest(
+        supplied.encode("utf-8", "surrogatepass"), expected.encode("utf-8", "surrogatepass"))
+
+
 def cloud_sender_allowed(sender: str, allowed_sender: str) -> bool:
     """Authorize the single owner sender without leaking either value."""
-    return bool(sender and allowed_sender) and hmac.compare_digest(sender, allowed_sender)
+    return bool(sender) and _same(sender, allowed_sender)
+
+
+def _claim_reply(key: str, scope: str, message: str, sender: str) -> str:
+    """Route a message once; return the reply still owed for it ("" if none).
+
+    The reply is kept until _reply_sent(), so when delivery fails the provider's
+    retry sends the saved answer instead of silently dropping it, and the
+    command itself is never run twice.
+    """
+    if db.seen(key, scope):
+        row = db.connect().execute("SELECT result FROM idempotency WHERE key=?", (key,)).fetchone()
+        return row["result"] or ""
+    answer = reply_to(message, sender=sender)
+    _save_reply(key, answer)
+    return answer
+
+
+def _reply_sent(key: str) -> None:
+    _save_reply(key, "")
+
+
+def _save_reply(key: str, answer: str) -> None:
+    conn = db.connect()
+    conn.execute("UPDATE idempotency SET result=? WHERE key=?", (answer, key))
+    conn.commit()
+
+
 GRAPH_API_ROOT = "https://graph.facebook.com"
 
 
@@ -98,6 +136,7 @@ def run_file(poll_seconds: float = 2.0, once: bool = False) -> int:
 
 class Handler(BaseHTTPRequestHandler):
     secret_token = ""
+    allowed_sender = ""
 
     def log_message(self, fmt, *args):  # never log message bodies
         pass
@@ -111,24 +150,34 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):  # noqa: N802
-        length = int(self.headers.get("Content-Length") or 0)
+        # No token configured means nobody is authorized, never everybody.
+        if not _same(self.headers.get("X-Bridge-Token", ""), self.secret_token):
+            db.log_event("bridge", "whatsapp.auth_failed", self.client_address[0])
+            return self._send(401, {"error": "unauthorized"})
+        if self.headers.get_content_type() != "application/json":
+            return self._send(415, {"error": "application/json required"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._send(400, {"error": "invalid content length"})
+        if length < 0:
+            return self._send(400, {"error": "invalid content length"})
         if length > MAX_MESSAGE_BYTES * 4:
             return self._send(413, {"error": "payload too large"})
         raw = self.rfile.read(length)
-
-        if self.secret_token:
-            provided = self.headers.get("X-Bridge-Token", "")
-            if not hmac.compare_digest(provided, self.secret_token):
-                db.log_event("bridge", "whatsapp.auth_failed", self.client_address[0])
-                return self._send(401, {"error": "unauthorized"})
 
         try:
             payload = json.loads(raw.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             return self._send(400, {"error": "invalid json"})
+        if not isinstance(payload, dict):
+            return self._send(400, {"error": "json object required"})
 
         message = str(payload.get("message", "")).strip()
-        sender = str(payload.get("from", "owner"))[:64]
+        sender = str(payload.get("from", ""))
+        if not cloud_sender_allowed(sender, self.allowed_sender):
+            db.log_event("bridge", "whatsapp.sender_rejected", "unauthorized sender")
+            return self._send(403, {"error": "sender not allowed"})
         message_id = str(payload.get("id", "")) or util.sha256_bytes(raw)[:16]
         if not message:
             return self._send(400, {"error": "empty message"})
@@ -209,7 +258,7 @@ class CloudHandler(BaseHTTPRequestHandler):
         query = parse_qs(urlsplit(self.path).query)
         supplied = query.get("hub.verify_token", [""])[0]
         if (query.get("hub.mode", [""])[0] == "subscribe" and
-                hmac.compare_digest(supplied, self.verify_token)):
+                _same(supplied, self.verify_token)):
             challenge = query.get("hub.challenge", [""])[0].encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
@@ -227,7 +276,7 @@ class CloudHandler(BaseHTTPRequestHandler):
         supplied = self.headers.get("X-Hub-Signature-256", "")
         expected = "sha256=" + hmac.new(
             self.app_secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(supplied, expected):
+        if not _same(supplied, expected):
             db.log_event("bridge", "whatsapp.signature_failed", self.client_address[0])
             return self._json(401, {"error": "invalid signature"})
         try:
@@ -242,10 +291,13 @@ class CloudHandler(BaseHTTPRequestHandler):
                 if not cloud_sender_allowed(sender, self.allowed_sender):
                     db.log_event("bridge", "whatsapp.sender_rejected", "unauthorized sender")
                     continue
-                if db.seen(f"wa-cloud:{message_id}", "whatsapp_cloud"):
+                key = f"wa-cloud:{message_id}"
+                answer = _claim_reply(key, "whatsapp_cloud", message, sender)
+                if not answer:
                     continue
                 assert self.client is not None
-                self.client.send_text(sender, reply_to(message, sender=sender))
+                self.client.send_text(sender, answer)
+                _reply_sent(key)
         except Exception as exc:
             from aion_core import errors
             errors.record("whatsapp_cloud", f"delivery failed: {exc}")
@@ -257,16 +309,21 @@ class LocalHTTPServer(util.NoReverseDnsMixin, HTTPServer):
     """HTTPServer without the reverse-DNS lookup that stalled startup on macOS."""
 
 
+# Anyone who can post here can approve actions, so both are mandatory: the token
+# proves the transport, the sender proves the message is the owner's.
+WEBHOOK_ENV_REQUIRED = ("WHATSAPP_BRIDGE_TOKEN", "WHATSAPP_ALLOWED_SENDER")
+
+
 def run_webhook(host: str, port: int) -> int:
-    Handler.secret_token = os.environ.get("WHATSAPP_BRIDGE_TOKEN", "")
-    if not Handler.secret_token:
-        print("WARNING: WHATSAPP_BRIDGE_TOKEN is unset — the endpoint is unauthenticated.",
-              file=sys.stderr)
-        print("Bind to localhost only and put a tunnel or reverse proxy in front.",
-              file=sys.stderr)
+    values = {name: os.environ.get(name, "").strip() for name in WEBHOOK_ENV_REQUIRED}
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        print("Missing required environment variables: " + ", ".join(missing), file=sys.stderr)
+        return 2
+    Handler.secret_token = values["WHATSAPP_BRIDGE_TOKEN"]
+    Handler.allowed_sender = values["WHATSAPP_ALLOWED_SENDER"]
     server = LocalHTTPServer((host, port), Handler)
-    print(f"AION WhatsApp bridge listening on http://{host}:{port} "
-          f"(auth {'on' if Handler.secret_token else 'OFF'})")
+    print(f"AION WhatsApp bridge listening on http://{host}:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

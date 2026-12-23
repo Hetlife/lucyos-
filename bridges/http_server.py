@@ -180,7 +180,8 @@ class InterfaceHandler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         scheme, _, provided = auth.partition(" ")
         valid = scheme.lower() == "bearer" and bool(self.token)
-        valid = valid and hmac.compare_digest(provided, self.token)
+        # Bytes: compare_digest raises on non-ASCII text, which a header can carry.
+        valid = valid and hmac.compare_digest(provided.encode("utf-8"), self.token.encode("utf-8"))
         if not valid:
             db.log_event("interface", "auth_failed", self.client_address[0])
         return valid

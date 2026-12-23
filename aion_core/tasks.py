@@ -234,6 +234,21 @@ def _update(task_id: str, kw: dict, *, reconcile: bool = False, expected=None, _
     _lifecycle_event(conn if _conn is not None else None, "aion", "task.update", task_id, kw.get("status", ""))
 
 
+def requeue(task_id: str, **kw) -> None:
+    """An operator's explicit "run this again": READY, with the old hold cleared.
+
+    ready() skips a row that still names a blocker, so READY alone would leave
+    the task looking runnable and never run.  Owner and architecture holds are
+    not this function's to lift.
+    """
+    row = get(task_id)
+    if row is None:
+        raise TaskError(f"no such task {task_id}")
+    if classify_failure(row["blockers"] or "") in ("OWNER_APPROVAL_REQUIRED", "ARCHITECTURE_GATE_FAILURE"):
+        raise TaskError(f"{task_id} is held: {row['blockers']}")
+    update(task_id, status="READY", blockers="", **kw)
+
+
 def claim(task_id: str, agent_id: str) -> bool:
     """Atomically take ownership.  False if another agent already owns it."""
     conn = db.connect()
@@ -576,8 +591,10 @@ def value(row) -> float:
 
 
 def ready(limit: int | None = 10) -> list:
+    """Runnable work.  INBOX is excluded: it holds chat text nobody has agreed is
+    work yet, and the loop would otherwise send it to a model as a task."""
     rows = db.connect().execute(
-        "SELECT * FROM tasks WHERE status IN ('READY','TRIAGE','INBOX') "
+        "SELECT * FROM tasks WHERE status IN ('READY','TRIAGE') "
         "AND (blockers IS NULL OR blockers='')"
     ).fetchall()
     rows = [r for r in rows if _deps_met(r) and _approval_clear(r)]
