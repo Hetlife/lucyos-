@@ -42,6 +42,8 @@ INTENTS = [
     # exact reply form back instead (only APPROVE_STRICT decides).
     ("decision_hint", re.compile(r"(?i)\b(approve|approved|go ahead with|yes to|deny|denied|reject|rejected|no to|cancel)\b.*?(?P<id>\bA-[0-9]{1,12}\b)")),
     ("deep_check", re.compile(r"(?i)\b(deep check|deepcheck|full check|verify everything|deep verify)\b")),
+    # Turning automation back on needs the exact command, like approvals: "don't
+    # turn safe mode off" must not turn it off. Pausing stays loose; it is safe.
     ("safe_mode_off", re.compile(r"(?i)\b(safe mode off|exit safe mode|unsafe mode|leave safe mode)\b")),
     ("safe_mode", re.compile(r"(?i)\b(safe mode|safemode|lock down|lockdown)\b")),
     ("pause", re.compile(r"(?i)\b(pause|hold everything|stop automation|freeze)\b")),
@@ -109,6 +111,10 @@ def handle(message: str, *, sender: str = "owner") -> str:
             aid = m.group("id").upper()
             return (f"Nothing was decided. To decide {aid}, reply with exactly "
                     f"APPROVE {aid} or DENY {aid} and nothing else.")
+        if name in ("resume", "safe_mode_off"):
+            command = name.replace("_", " ")
+            return (f"Nothing was changed. To do that, reply with exactly "
+                    f"`{command}` and nothing else.")
         if name == "why":
             return memory.why(m.group("id"))
         return {
@@ -117,9 +123,7 @@ def handle(message: str, *, sender: str = "owner") -> str:
             "errors": reports.error_list, "agents": reports.agent_list,
             "report": reports.full_report, "help": lambda: HELP,
             "deep_check": _deep_check, "pause": lambda: _pause(sender),
-            "resume": lambda: _resume(sender),
             "safe_mode": lambda: _safe_mode(True, sender),
-            "safe_mode_off": lambda: _safe_mode(False, sender),
         }[name]()
 
     # Unrecognised: record it as an inbox item rather than guessing an action.
