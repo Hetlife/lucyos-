@@ -469,7 +469,10 @@ def _main(argv=None) -> int:
     elif cmd == "task-update":
         kw = {k: v for k, v in (("status", args.status), ("next_action", args.next),
                                 ("owner_agent", args.owner)) if v}
-        tasks.update(args.task_id, **kw)
+        if kw.get("status") == "READY":
+            tasks.requeue(args.task_id, **{k: v for k, v in kw.items() if k != "status"})
+        else:
+            tasks.update(args.task_id, **kw)
         _print(dict(tasks.get(args.task_id)))
     elif cmd == "task-done":
         tasks.complete(args.task_id, args.evidence, args.next)

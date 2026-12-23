@@ -14,12 +14,15 @@ knows about a network lives here and nowhere else.
 
 ## Security
 
-- The webhook checks `X-Bridge-Token` against `WHATSAPP_BRIDGE_TOKEN` and warns
-  loudly if the variable is unset. Bind to localhost and front it with a tunnel.
+- The webhook refuses to start unless `WHATSAPP_BRIDGE_TOKEN` and
+  `WHATSAPP_ALLOWED_SENDER` are both set. Every POST needs a matching
+  `X-Bridge-Token`, `Content-Type: application/json` and a `from` equal to the
+  allowed sender. Bind to localhost and front it with a tunnel.
 - Message bodies are never written to the HTTP log.
 - Replies are redacted and length-capped before they leave.
 - A repeated delivery (same message id, or same file name and body) is answered
-  once, so a provider retry cannot approve something twice.
+  once, so a provider retry cannot approve something twice. If the `cloud`
+  adapter could not deliver a reply, the retry sends the saved reply.
 - A crash inside the router becomes a logged error and a plain reply, so a bug
   never takes the owner's control channel down.
 

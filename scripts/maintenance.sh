@@ -11,22 +11,42 @@ SESSION="$("${AION}" session start --actor openclaw --model-class DET \
            --objective "nightly maintenance")"
 log() { "${AION}" session log "${SESSION}" --kind "$1" --text "$2" >/dev/null; }
 
-"${AION}" boot           >/dev/null && log action "boot loop completed"
-"${AION}" notebook sync  >/dev/null && log action "notebook synced"
-"${AION}" backup         >/dev/null && log action "backup created and restore-tested"
-"${AION}" sync-docs      >/dev/null && log action "markdown surfaces regenerated"
-"${AION}" owner-setup    >/dev/null && log action "owner setup list refreshed"
-"${AION}" hands-off-evaluate >/dev/null && log action "yesterday hands-off evidence evaluated"
-"${AION}" learnrepo-run --mode nightly >/dev/null && log test "LearnRepo nightly deterministic health completed"
-python3 "${REPO}/scripts/sync_project_evidence.py" >/dev/null && log action "project evidence synced" || log failure "project evidence sync failed"
+# A step that fails must be named and must fail the run: a night without a
+# backup is not "clean".  The remaining steps still run.
+FAILED=""
+step() {  # step <log kind> <what> <command...>
+  local kind="$1" what="$2"; shift 2
+  if "$@" >/dev/null; then
+    log "$kind" "$what completed"
+  else
+    log failure "$what failed"
+    FAILED="${FAILED:+${FAILED}, }${what}"
+  fi
+}
+
+step action "boot loop"               "${AION}" boot
+step action "notebook sync"           "${AION}" notebook sync
+step action "backup and restore test" "${AION}" backup
+step action "markdown surfaces"       "${AION}" sync-docs
+step action "owner setup list"        "${AION}" owner-setup
+step action "hands-off evaluation"    "${AION}" hands-off-evaluate
+step test   "LearnRepo nightly"       "${AION}" learnrepo-run --mode nightly
+step action "project evidence sync"   python3 "${REPO}/scripts/sync_project_evidence.py"
 if "${AION}" scan "${REPO}" >/dev/null; then
   log test "secret scan clean"
 else
   log failure "secret scan found credential-shaped content"
+  FAILED="${FAILED:+${FAILED}, }secret scan"
 fi
 
 if "${AION}" health --deep >/dev/null; then
   log test "health check passed"
+  if [ -n "${FAILED}" ]; then
+    "${AION}" session end "${SESSION}" --outcome "maintenance steps failed: ${FAILED}" \
+        --resume-point "re-run: scripts/maintenance.sh" >/dev/null
+    echo "maintenance steps failed: ${FAILED}" >&2
+    exit 1
+  fi
   "${AION}" session end "${SESSION}" --outcome "nightly maintenance clean" \
       --resume-point "nothing pending" >/dev/null
   exit 0

@@ -7,6 +7,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -125,6 +126,10 @@ def check_secrets() -> dict:
             "detail": f"{sf} mode {mode} (must be 0o600)"}
 
 
+# Backups run nightly, so this allows a missed night or two before saying so.
+BACKUP_MAX_AGE_DAYS = 3
+
+
 def check_backup() -> dict:
     d = config.home() / "BACKUPS"
     if not d.is_dir():
@@ -133,8 +138,12 @@ def check_backup() -> dict:
     if not files:
         return {"name": "backup", "ok": False, "detail": "no backup taken yet"}
     latest = files[-1]
-    return {"name": "backup", "ok": True,
-            "detail": f"latest {latest.name} ({round(latest.stat().st_size / 1024, 1)} KB)"}
+    age_days = int((time.time() - latest.stat().st_mtime) // 86400)
+    detail = f"latest {latest.name} ({round(latest.stat().st_size / 1024, 1)} KB)"
+    if age_days >= BACKUP_MAX_AGE_DAYS:
+        return {"name": "backup", "ok": False,
+                "detail": f"{detail} is {age_days} days old; the nightly backup is not running"}
+    return {"name": "backup", "ok": True, "detail": detail}
 
 
 def check_learnrepo() -> dict:
